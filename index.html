@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mindmate</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      body { font-family: "Inter", sans-serif; }
+      canvas { display: block; }
+      .mm-scroll::-webkit-scrollbar { width: 8px; }
+      .mm-scroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.1); border-radius: 999px; }
+      .mm-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.3); border-radius: 999px; }
+      .animate-bounce { animation: bounce 1s infinite; }
+      @keyframes bounce { 
+        0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+        50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); }
+      }
+      .feature-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 1rem; /* Corresponds to rounded-2xl */
+        background: radial-gradient(400px circle at var(--x) var(--y), var(--glow-color), transparent 40%);
+        opacity: 0;
+        transition: opacity 0.3s ease-in-out;
+        z-index: -1;
+      }
+      .feature-card:hover::before {
+        opacity: 0.2;
+      }
+      
+      .animated-gradient-text {
+        background-size: 200% auto;
+        background-clip: text;
+        -webkit-background-clip: text;
+        color: transparent;
+        animation: gradient-flow 6s linear infinite;
+      }
+
+      @keyframes gradient-flow {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-blue-950">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef, useMemo } = React;
+
+      // --- ICONS ---
+      const HomeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>;
+      const SendIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>;
+      const ProfileIcon = ({ className="w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>;
+      const TrophyIcon = ({ className="w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.87 18.75 7.03 19 6 19c-1.03 0-1.87-.25-2.97-.79-.5-.23-.97-.66-.97-1.21v-2.34"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.13 18.75 16.97 19 18 19c1.03 0 1.87-.25 2.97-.79-.5-.23-.97-.66-.97-1.21v-2.34"/><path d="M18 9a-2.94 2.94 0 0 0-2.2-2.82V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2.18A2.94 2.94 0 0 0 6 9v5c0 2.2 1.8 4 4 4h4c2.2 0 4-1.8 4-4Z"/></svg>;
+      const BotIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>;
+      const UserIcon = ({ className = "w-5 h-5 text-slate-300" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+      const JournalIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>;
+      const QandAIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.23 13.06 2 22l8.94-5.23"/><path d="m13.71 8.36 5.66-5.66"/></svg>;
+      const CopingIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>;
+      const AlertIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>;
+      const CommunityIcon = ({ className = "w-6 h-6" }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+      const ChevronLeftIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>;
+      const ChevronRightIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>;
+      const CheckCircleIcon = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className={className}><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m9 12 2 2 4-4"/></svg>;
+      const SparkleIcon = ({ className = "w-5 h-5" }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 2L9.5 9.5 2 12l7.5 2.5L12 22l2.5-7.5L22 12l-7.5-2.5L12 2z"/></svg>;
+      
+      const colors = {
+        violet: { class: "text-violet-300 border-violet-500/50", glow: "167, 139, 250" },
+        sky: { class: "text-sky-300 border-sky-500/50", glow: "125, 211, 252" },
+        emerald: { class: "text-emerald-300 border-emerald-500/50", glow: "110, 231, 183" },
+        rose: { class: "text-rose-300 border-rose-500/50", glow: "251, 146, 156" },
+        amber: { class: "text-amber-300 border-amber-500/50", glow: "252, 211, 77" },
+        cyan: { class: "text-cyan-300 border-cyan-500/50", glow: "103, 232, 249" },
+        fuchsia: { class: "text-fuchsia-300 border-fuchsia-500/50", glow: "232, 121, 222" },
+        lime: { class: "text-lime-300 border-lime-500/50", glow: "190, 242, 100" },
+      };
+
+      const callAPI = async ({ message, history, systemInstruction }) => {
+        const apiUrl = '/api/gemini';
+        const payload = { message, history, systemInstruction };
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (response.ok) {
+                const result = await response.json();
+                return result.reply;
+            } else {
+                throw new Error(`Server API request failed with status ${response.status}`);
+            }
+        } catch (error) {
+            throw error; 
+        }
+      };
+
+      const PageWrapper = ({ children, withBrain = true, gradientClass }) => {
+        const canvasRef = useRef(null);
+        useEffect(() => {
+          if (!withBrain) return;
+          const canvas = canvasRef.current;
+          const ctx = canvas.getContext("2d");
+          let nodes = [];
+          const resize = () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            nodes = Array.from({ length: 40 }, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, r: Math.random() * 3 + 2, dx: (Math.random() - 0.5) * 0.7, dy: (Math.random() - 0.5) * 0.7 }));
+          };
+          const draw = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < nodes.length; i++) {
+              for (let j = i + 1; j < nodes.length; j++) {
+                if (Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y) < 150) {
+                  ctx.beginPath(); ctx.strokeStyle = "rgba(180,220,255,0.1)"; ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); ctx.stroke();
+                }
+              }
+            }
+            nodes.forEach(n => {
+              ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fillStyle = "rgba(120,200,255,0.8)"; ctx.fill();
+              n.x += n.dx; n.y += n.dy;
+              if (n.x < 0 || n.x > canvas.width) n.dx *= -1;
+              if (n.y < 0 || n.y > canvas.height) n.dy *= -1;
+            });
+            requestAnimationFrame(draw);
+          };
+          resize(); draw(); window.addEventListener("resize", resize);
+          return () => window.removeEventListener("resize", resize);
+        }, [withBrain]);
+        return (
+          // UPDATED: Replaced dull blue with a richer indigo for a more vibrant start to the gradient.
+          <div className={`relative min-h-screen flex items-center justify-center bg-gradient-to-br ${gradientClass || 'from-indigo-800 via-purple-900 to-pink-900'}`}>
+            {withBrain && <canvas ref={canvasRef} className="absolute inset-0" />}
+            <div className="relative z-10 w-full max-w-6xl p-4 sm:p-6">{children}</div>
+          </div>
+        );
+      };
+      
+      const BackButton = ({ navigate }) => (
+          <button onClick={() => navigate("home")} className="fixed top-4 left-4 z-20 flex items-center gap-2 text-slate-300 hover:text-white transition-colors bg-black/30 backdrop-blur px-3 py-2 rounded-xl border border-white/10 shadow-lg">
+              <HomeIcon /> <span className="hidden sm:inline font-semibold">Home</span>
+          </button>
+      );
+
+      const HomePage = ({ navigate }) => {
+        const Card = ({ title, desc, color, route, icon }) => {
+          const cardRef = useRef(null);
+          const colorTheme = colors[color];
+          const handleMouseMove = (e) => {
+            const card = cardRef.current;
+            if (!card) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--x', e.clientX - rect.left + 'px');
+            card.style.setProperty('--y', e.clientY - rect.top + 'px');
+            card.style.setProperty('--glow-color', `rgba(${colorTheme.glow}, 0.5)`);
+          };
+          return (
+            <div
+              ref={cardRef}
+              onMouseMove={handleMouseMove}
+              onClick={() => navigate(route)}
+              className={`feature-card relative group cursor-pointer p-6 rounded-2xl bg-slate-900/50 backdrop-blur-md border transition-all duration-300 transform hover:-translate-y-1 z-0 overflow-hidden ${colorTheme.class}`}
+              style={{ background: 'radial-gradient(circle at 20% 20%, rgba(150, 200, 255, 0.1), transparent 30%), radial-gradient(circle at 80% 90%, rgba(180, 160, 255, 0.08), transparent 40%), rgb(15 23 42 / 0.5)' }}
+            >
+              <div className="relative z-10">
+                <div className={`w-12 h-12 rounded-lg flex items-center justify-center bg-white/10 mb-4 transition-all duration-300 group-hover:scale-110 group-hover:bg-white/20`}>
+                  {icon}
+                </div>
+                <h2 className={`text-xl font-semibold transition-colors duration-300 ${colorTheme.class.split(' ')[0]}`}>{title}</h2>
+                <div className="h-12">
+                  <p className="text-sm mt-2 text-gray-400 opacity-80 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">{desc}</p>
+                </div>
+              </div>
+            </div>
+          );
+        };
+        
+        return (
+          <PageWrapper> 
+            <div className="flex flex-col items-center justify-center min-h-[calc(100vh-3rem)]">
+                <div className="text-center mb-12">
+                    <h1 className="text-5xl md:text-6xl font-extrabold animated-gradient-text bg-gradient-to-r from-purple-400 via-sky-400 to-cyan-400">
+                        Mindmate
+                    </h1>
+                    <p className="mt-4 text-lg text-gray-300/90">Track your mood, chat with AI, and find support anytime.</p>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 w-full">
+                    <Card title="AI Companion" desc="Talk to an AI buddy" color="violet" route="chat" icon={<BotIcon />} />
+                    <Card title="Mood Journal" desc="Log your daily emotions" color="sky" route="mood" icon={<JournalIcon />} />
+                    <Card title="My Profile" desc="View your insights" color="fuchsia" route="profile" icon={<ProfileIcon />} />
+                    <Card title="Achievements" desc="Track your progress" color="lime" route="achievements" icon={<TrophyIcon />} />
+                    <Card title="Scenario Q&A" desc="Uncover hidden stress" color="emerald" route="scenarios" icon={<QandAIcon />} />
+                    <Card title="Coping Skills" desc="Quick techniques to relax" color="rose" route="coping" icon={<CopingIcon />} />
+                    <Card title="Stress Alerts" desc="Get proactive reminders" color="amber" route="alerts" icon={<AlertIcon />} />
+                    <Card title="Community" desc="Connect with others" color="cyan" route="support" icon={<CommunityIcon />} />
+                </div>
+            </div>
+          </PageWrapper>
+        );
+      };
+      
+      const ChatPage = ({ navigate }) => {
+        const [messages, setMessages] = useState([{ sender: "ai", text: "Hello! I'm Mindmate. How are you feeling today?" }]);
+        const [input, setInput] = useState("");
+        const [loading, setLoading] = useState(false);
+        const chatEndRef = useRef(null);
+        useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+        const sendMessage = async () => {
+          if (!input.trim() || loading) return;
+          const userMessage = { sender: "user", text: input };
+          setMessages(prev => [...prev, userMessage]);
+          const query = input; 
+          const history = messages;
+          setInput(""); 
+          setLoading(true);
+          try {
+            const reply = await callAPI({ message: query, history: history });
+            setMessages(prev => [...prev, { sender: "ai", text: reply }]);
+          } catch (e) {
+            console.error("Chat API call failed:", e);
+            setMessages(prev => [...prev, { sender: "ai", text: "I'm having a little trouble connecting to the server. Please try again in a moment." }]);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        return (
+          <PageWrapper gradientClass="from-violet-900 via-indigo-900 to-slate-900">
+            <BackButton navigate={navigate} />
+            <div className="w-full max-w-2xl mx-auto h-[90vh] max-h-[720px] bg-black/30 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl flex flex-col">
+              <h2 className="text-2xl font-bold p-4 text-center border-b border-white/10 text-violet-300">AI Companion</h2>
+              <div className="flex-grow overflow-y-auto p-4 space-y-6 mm-scroll">
+                {messages.map((m, i) => (
+                    <div key={i} className={`flex items-end gap-3 ${m.sender === "user" ? "justify-end" : "justify-start"}`}>
+                        {m.sender === 'ai' && <div className="w-8 h-8 rounded-full bg-violet-800/80 flex items-center justify-center flex-shrink-0 border border-violet-500/50"><BotIcon className="w-5 h-5 text-violet-300"/></div>}
+                        <div className={`max-w-[85%] px-4 py-3 rounded-2xl shadow-md ${m.sender === "user" ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-br-none" : "bg-slate-700 text-slate-200 rounded-bl-none"}`}>{m.text}</div>
+                    </div>
+                ))}
+                {loading && <div className="flex items-end gap-3"><div className="w-8 h-8 rounded-full bg-violet-800/80 flex items-center justify-center flex-shrink-0 border border-violet-500/50"><BotIcon className="w-5 h-5 text-violet-300"/></div><div className="bg-slate-700 rounded-2xl rounded-bl-none px-4 py-3 shadow-md"><div className="flex items-center space-x-2"><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-150"></div><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-300"></div></div></div></div>}
+                <div ref={chatEndRef}></div>
+              </div>
+              <div className="p-4 border-t border-white/10"><div className="flex items-center bg-slate-800 rounded-xl p-2 border border-slate-600 focus-within:border-violet-500 transition-all"><input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendMessage()} className="w-full p-2 bg-transparent focus:outline-none text-slate-200" placeholder="Type your message..." /><button onClick={sendMessage} disabled={loading || !input.trim()} className="p-3 rounded-lg bg-violet-600 text-white disabled:bg-slate-600 transition hover:bg-violet-500"><SendIcon/></button></div></div>
+            </div>
+          </PageWrapper>
+        );
+      };
+      const MoodPage = ({ navigate, moods, setMoods }) => {
+        const [selectedMood, setSelectedMood] = useState(null);
+        const [insight, setInsight] = useState("");
+        const [insightLoading, setInsightLoading] = useState(false);
+        const moodOptions = [
+            { name: 'Happy', emoji: '😊', value: 5 }, { name: 'Calm', emoji: '😌', value: 3 }, { name: 'Okay', emoji: '🙂', value: 0 }, 
+            { name: 'Sad', emoji: '😢', value: -3 }, { name: 'Anxious', emoji: '😟', value: -4 }, { name: 'Angry', emoji: '😠', value: -5 }
+        ];
+        const addMood = () => { if (!selectedMood) return; setMoods(prev => [{ mood: selectedMood, date: new Date().toLocaleString() }, ...prev]); setSelectedMood(null); setInsight(""); };
+
+        const getMoodInsight = async () => {
+            if (!moods.length) return;
+            setInsightLoading(true);
+            setInsight("");
+            try {
+                const systemInstruction = "You are a gentle and insightful mental wellness assistant. Your role is to provide a brief, positive, and encouraging reflection based on a user's logged mood. Do not give medical advice. Keep it to 1-2 sentences.";
+                const recentMoodsText = moods.slice(0, 5).map(m => m.mood.name).join(', ');
+                const prompt = `A user just logged their mood as "${moods[0].mood.name}". Their recent moods include: ${recentMoodsText}. Please provide a gentle and encouraging insight for them.`;
+                
+                const generatedInsight = await callAPI({ message: prompt, systemInstruction: systemInstruction });
+                setInsight(generatedInsight);
+            } catch (e) {
+                console.error("Failed to get mood insight:", e);
+                setInsight("Could not generate an insight at this time. Please try again later.");
+            } finally {
+                setInsightLoading(false);
+            }
+        };
+
+        return (
+          <PageWrapper gradientClass="from-sky-900 via-cyan-900 to-slate-900">
+            <BackButton navigate={navigate} />
+            <div className="max-w-4xl mx-auto">
+                <h1 className="text-4xl font-bold mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-sky-300 to-cyan-300">Mood Journal</h1>
+                <div className="bg-black/30 p-6 sm:p-8 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10 mb-8">
+                    <h3 className="text-xl font-semibold text-slate-200 mb-4 text-center">How are you feeling right now?</h3>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-4 mb-6">
+                        {moodOptions.map(mood => (
+                            <button key={mood.name} onClick={() => setSelectedMood(mood)} className={`p-4 rounded-xl text-center transition-all duration-300 border-2 ${selectedMood?.name === mood.name ? 'border-sky-400 scale-110 shadow-lg bg-sky-500/40' : 'border-transparent hover:scale-105'} bg-sky-500/20`}>
+                                <span className="text-4xl">{mood.emoji}</span>
+                                <span className="block text-sm font-medium text-white mt-1">{mood.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <button onClick={addMood} disabled={!selectedMood} className="w-full mt-4 bg-gradient-to-r from-sky-600 to-cyan-500 text-white font-bold py-3 rounded-lg shadow-md hover:from-sky-500 hover:to-cyan-400 transition disabled:opacity-50 disabled:cursor-not-allowed">Log Mood</button>
+                </div>
+                <div>
+                    <div className="flex justify-center items-center gap-4 mb-4">
+                        <h3 className="text-2xl font-bold text-slate-200 text-center">Your Mood History</h3>
+                        {moods.length > 0 && (
+                            <button onClick={getMoodInsight} disabled={insightLoading} className="flex items-center gap-2 px-3 py-2 bg-sky-500/20 border border-sky-500/50 rounded-lg text-sky-300 font-semibold hover:bg-sky-500/40 transition disabled:opacity-50">
+                                <SparkleIcon className="w-4 h-4" />
+                                {insightLoading ? 'Analyzing...' : '✨ Get Insight'}
+                            </button>
+                        )}
+                    </div>
+                    {insight && (
+                        <div className="mb-4 p-4 bg-black/20 border border-sky-500/30 rounded-lg text-center">
+                            <p className="text-slate-300">{insight}</p>
+                        </div>
+                    )}
+                    {moods.length === 0 ? (<div className="text-center text-slate-400 p-8 bg-black/30 rounded-lg"><p>No entries yet. Log your first mood!</p></div>) : (<div className="space-y-4">{moods.slice(0, 10).map((entry, i) => (<div key={i} className="bg-black/20 p-4 rounded-xl border border-white/10 flex justify-between items-center transition-all hover:bg-black/30 hover:border-sky-500/50"><div className="flex items-center gap-4"><span className="text-4xl">{entry.mood.emoji}</span><div><p className="font-bold text-lg text-slate-100">{entry.mood.name}</p><p className="text-xs text-slate-400">{entry.date}</p></div></div><div className={`w-3 h-3 rounded-full ${entry.mood.value > 2 ? 'bg-green-400' : entry.mood.value < -2 ? 'bg-red-400' : 'bg-yellow-400'}`}></div></div>))}</div>)}
+                </div>
+            </div>
+          </PageWrapper>
+        );
+      };
+      const ScenariosPage = ({ navigate, scenarioAnswers, setScenarioAnswers }) => {
+        const scenarios = [
+            { id: 1, question: "You receive a lower grade than you expected. How do you react?", options: ["Analyze mistakes", "Feel discouraged", "Blame the instructor"] },
+            { id: 2, question: "A friend cancels plans last minute. What's your first thought?", options: ["'They're busy'", "'Did I do something wrong?'", "'How inconsiderate!'"] },
+            { id: 3, question: "A deadline is approaching, but you have no motivation. What do you do?", options: ["Break it down", "Procrastinate", "Distract myself"] }
+        ];
+        const [current, setCurrent] = useState(Object.keys(scenarioAnswers).length);
+        const completed = current >= scenarios.length;
+
+        const handleAnswer = (option) => {
+            setScenarioAnswers(prev => ({ ...prev, [scenarios[current].id]: option }));
+            if (current < scenarios.length) setCurrent(current + 1);
+        };
+
+        return (
+            <PageWrapper gradientClass="from-emerald-900 via-teal-900 to-slate-900">
+                <BackButton navigate={navigate} />
+                <div className="max-w-2xl mx-auto text-white text-center">
+                    <h1 className="text-4xl font-bold mb-8 text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-300">Stress Pattern Q&A</h1>
+                    <div className="bg-black/30 p-8 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10 min-h-[300px] flex flex-col justify-center">
+                        {completed ? (
+                            <div>
+                                <CheckCircleIcon className="text-emerald-400 w-16 h-16 mx-auto mb-4"/>
+                                <h2 className="text-3xl font-bold text-emerald-300">All Done!</h2>
+                                <p className="mt-4 text-slate-300">Your responses help us understand you better. Check your profile for new insights!</p>
+                                <button onClick={() => navigate('profile')} className="mt-6 w-full p-3 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-lg font-semibold hover:from-emerald-400 hover:to-teal-400 transition">View My Profile</button>
+                            </div>
+                        ) : (
+                            <div>
+                                <div className="w-full bg-slate-700 rounded-full h-2.5 mb-4">
+                                  <div className="bg-emerald-500 h-2.5 rounded-full transition-all duration-500" style={{width: `${(current / scenarios.length) * 100}%`}}></div>
+                                </div>
+                                <p className="text-sm text-slate-400 mb-4">Question {current + 1} of {scenarios.length}</p>
+                                <h2 className="text-xl font-semibold mb-6">{scenarios[current].question}</h2>
+                                <div className="space-y-3">
+                                    {scenarios[current].options.map(option => (
+                                        <button key={option} onClick={() => handleAnswer(option)} className="w-full p-3 bg-emerald-500/20 rounded-lg hover:bg-emerald-500/40 border border-emerald-500/50 transition">{option}</button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </PageWrapper>
+        );
+      };
+      const CopingPage = ({ navigate }) => {
+        const strategies = { 
+          Expressive: [ { title: "Journaling", desc: "Write down your thoughts and feelings to understand them more clearly." }, { title: "Creative Outlet", desc: "Engage in art, music, or another creative activity to process emotions." } ], 
+          Silent: [ { title: "Mindful Breathing", desc: "Focus on your breath to calm your mind and body." }, { title: "Go for a Walk", desc: "Gentle physical activity in nature can reduce stress." } ], 
+          Social: [ { title: "Talk to a Friend", desc: "Sharing your feelings with someone you trust can lighten the burden." }, { title: "Join a Group", desc: "Connect with others who have similar experiences for mutual support." } ]
+        };
+        const [filter, setFilter] = useState('Expressive');
+        return (
+            <PageWrapper gradientClass="from-rose-900 via-pink-900 to-slate-900">
+                <BackButton navigate={navigate} />
+                <div className="max-w-4xl mx-auto text-white text-center">
+                    <h1 className="text-4xl font-bold mb-8 text-transparent bg-clip-text bg-gradient-to-r from-rose-300 to-pink-300">Coping Skills</h1>
+                    <div className="flex justify-center gap-3 mb-8 bg-black/20 p-2 rounded-xl border border-white/10">
+                        {Object.keys(strategies).map(key => (<button key={key} onClick={() => setFilter(key)} className={`px-4 py-2 rounded-lg font-semibold transition w-full ${filter === key ? 'bg-rose-600 shadow-md' : 'bg-transparent text-rose-200 hover:bg-white/5'}`}>{key}</button>))}
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-6">
+                        {strategies[filter].map(strat => (<div key={strat.title} className="bg-black/30 p-6 rounded-xl border border-white/10 text-left transform hover:-translate-y-1 transition-transform duration-300"><h2 className="text-xl font-semibold text-rose-300">{strat.title}</h2><p className="text-slate-400 mt-2 text-sm">{strat.desc}</p></div>))}
+                    </div>
+                </div>
+            </PageWrapper>
+        );
+      };
+      const AlertsPage = ({ navigate }) => {
+        const today = new Date();
+        const [currentDate, setCurrentDate] = useState(today);
+        const month = currentDate.getMonth();
+        const year = currentDate.getFullYear();
+        const stressEvents = { 15: "Mid-Term Exams", 28: "Project Deadline" };
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const firstDay = new Date(year, month, 1).getDay();
+        const changeMonth = (delta) => { setCurrentDate(d => new Date(d.getFullYear(), d.getMonth() + delta, 1)); }
+        const isToday = (day) => new Date(year, month, day).toDateString() === today.toDateString();
+
+        return (
+            <PageWrapper gradientClass="from-amber-900 via-yellow-900 to-slate-900">
+                <BackButton navigate={navigate} />
+                <div className="max-w-2xl mx-auto text-white">
+                    <h1 className="text-4xl font-bold mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-yellow-300">Stress Calendar</h1>
+                    <div className="bg-black/30 p-6 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10">
+                        <div className="flex justify-between items-center mb-4">
+                            <button onClick={() => changeMonth(-1)} className="p-2 rounded-full hover:bg-white/10"><ChevronLeftIcon /></button>
+                            <h2 className="font-bold text-xl">{currentDate.toLocaleString('default', { month: 'long' })} {year}</h2>
+                            <button onClick={() => changeMonth(1)} className="p-2 rounded-full hover:bg-white/10"><ChevronRightIcon /></button>
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs text-slate-400 mb-2">
+                            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                            {Array.from({ length: firstDay }).map((_, i) => <div key={`empty-${i}`}></div>)}
+                            {Array.from({ length: daysInMonth }).map((_, day) => (
+                                <div key={day} className={`p-2 rounded-lg h-20 flex flex-col items-center justify-start text-sm transition-colors duration-300 ${isToday(day + 1) ? 'bg-amber-500/50' : ''} ${stressEvents[day+1] ? 'bg-amber-500/30 border border-amber-500/60' : 'bg-slate-500/10'}`}>
+                                    <span className={`font-semibold ${isToday(day+1) ? 'text-white' : ''}`}>{day+1}</span>
+                                    {stressEvents[day+1] && <span className="text-xs mt-1 text-center font-semibold text-amber-200 p-1 bg-amber-900/50 rounded">{stressEvents[day+1]}</span>}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </PageWrapper>
+        );
+      };
+      const SupportPage = ({ navigate }) => {
+        const [posts, setPosts] = useState([{id: 1, text: "Feeling overwhelmed with exams..."}, {id: 2, text: "Finally started my project!"}]);
+        return (
+            <PageWrapper gradientClass="from-cyan-900 via-sky-900 to-slate-900">
+                <BackButton navigate={navigate} />
+                <div className="max-w-4xl mx-auto text-white">
+                     <h1 className="text-4xl font-bold mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-sky-300">Community & Support</h1>
+                        <div className="grid md:grid-cols-2 gap-8">
+                           <div className="bg-black/30 p-6 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10">
+                               <h2 className="text-2xl font-bold text-cyan-300 mb-4 text-center">Anonymous Forum</h2>
+                               <div className="space-y-3 max-h-60 overflow-y-auto mm-scroll pr-2 mb-4">
+                                   {posts.map(p => <div key={p.id} className="bg-black/40 p-3 rounded-lg flex items-start gap-3"><div className="w-8 h-8 rounded-full bg-cyan-700 flex-shrink-0 flex items-center justify-center"><UserIcon /></div><p className="text-slate-300 text-sm">{p.text}</p></div>)}
+                               </div>
+                               <div className="flex gap-2 mt-4"><input className="w-full p-2 bg-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500 transition" placeholder="Share something..." /><button className="px-4 bg-cyan-600 rounded-lg font-semibold hover:bg-cyan-500 transition">Post</button></div>
+                           </div>
+                           <div className="bg-black/30 p-8 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10 text-center flex flex-col items-center justify-center">
+                                <div className="w-16 h-16 rounded-full bg-sky-500/20 border-2 border-sky-400 flex items-center justify-center mb-4"><CheckCircleIcon className="text-sky-300 w-8 h-8"/></div>
+                               <h2 className="text-2xl font-bold text-sky-300 mb-4">Professional Help</h2>
+                               <p className="text-slate-300 mb-6">Connect with certified counselors for confidential, one-on-one sessions.</p>
+                               <button className="px-6 py-3 bg-gradient-to-r from-sky-600 to-cyan-500 text-white font-bold rounded-lg shadow-md hover:from-sky-500 hover:to-cyan-400 transition">Book a Session</button>
+                           </div>
+                    </div>
+                </div>
+            </PageWrapper>
+        );
+      };
+      const ProfilePage = ({ navigate, moods, scenarioAnswers }) => {
+        const [summary, setSummary] = useState("");
+        const [summaryLoading, setSummaryLoading] = useState(false);
+        const brainEfficiency = useMemo(() => {
+            if (moods.length === 0) return 50;
+            const totalScore = moods.slice(0, 10).reduce((acc, entry) => acc + entry.mood.value, 0);
+            const avg = totalScore / Math.min(moods.length, 10);
+            return Math.max(0, Math.min(100, Math.round(((avg + 5) / 10) * 100)));
+        }, [moods]);
+        
+        const generateProfileSummary = async () => {
+            setSummaryLoading(true);
+            setSummary("");
+            try {
+                const systemInstruction = "You are a helpful mental wellness analyst. Your task is to provide a supportive, non-judgmental summary based on a user's mood logs and their answers to scenario questions. Do NOT diagnose or give medical advice. Frame your response as a gentle reflection, highlighting potential patterns and suggesting areas for self-awareness in a positive tone. Keep the summary to about 3-4 sentences.";
+                
+                const moodsText = moods.length > 0 ? moods.slice(0, 10).map(m => m.mood.name).join(', ') : "No moods logged yet.";
+                const scenariosText = Object.keys(scenarioAnswers).length > 0 ? JSON.stringify(scenarioAnswers) : "No scenarios answered yet.";
+
+                const prompt = `Please generate a wellness summary for a user with the following data:\n- Recent Moods: ${moodsText}\n- Scenario Answers: ${scenariosText}\n\nProvide a gentle, supportive summary based on this information.`;
+                
+                const generatedSummary = await callAPI({ message: prompt, systemInstruction: systemInstruction });
+                setSummary(generatedSummary);
+            } catch (e) {
+                console.error("Failed to generate profile summary:", e);
+                setSummary("Could not generate a summary at this time. Please try again later.");
+            } finally {
+                setSummaryLoading(false);
+            }
+        };
+
+        return (
+            <PageWrapper gradientClass="from-fuchsia-900 via-slate-900 to-slate-900">
+                <BackButton navigate={navigate} />
+                <div className="max-w-4xl mx-auto text-white">
+                    <h1 className="text-4xl font-bold mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-300 to-pink-300">My Profile</h1>
+                    <div className="grid md:grid-cols-2 gap-8">
+                        <div className="bg-black/30 p-6 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10">
+                            <h2 className="text-2xl font-bold text-fuchsia-300 mb-6 text-center">Mental Health Insights</h2>
+                            <div className="space-y-6">
+                                <div>
+                                    <div className="flex justify-between items-center mb-1"><h3 className="font-semibold text-slate-300">Brain Efficiency Score</h3><span className="font-bold text-lg text-fuchsia-300">{brainEfficiency}%</span></div>
+                                    <div className="w-full bg-slate-700 rounded-full h-3"><div className="bg-gradient-to-r from-fuchsia-500 to-pink-500 h-3 rounded-full transition-all duration-500" style={{width: `${brainEfficiency}%`}}></div></div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="bg-black/20 p-4 rounded-lg"><h3 className="font-semibold text-slate-400 text-sm">Common Mood</h3><p className="text-slate-100 font-bold text-lg">{moods.length > 0 ? moods[0].mood.name : 'N/A'}</p></div>
+                                    <div className="bg-black/20 p-4 rounded-lg"><h3 className="font-semibold text-slate-400 text-sm">Primary Stress Response</h3><p className="text-slate-100 font-bold text-lg">{Object.values(scenarioAnswers).includes("Procrastinate") ? 'Procrastination' : 'Proactive'}</p></div>
+                                </div>
+                            </div>
+                            <div className="mt-6 border-t border-white/10 pt-6">
+                                <button onClick={generateProfileSummary} disabled={summaryLoading || (moods.length === 0 && Object.keys(scenarioAnswers).length === 0)} className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-fuchsia-500/20 border border-fuchsia-500/50 rounded-lg text-fuchsia-300 font-semibold hover:bg-fuchsia-500/40 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <SparkleIcon />
+                                    {summaryLoading ? 'Generating Summary...' : '✨ Generate My AI Summary'}
+                                </button>
+                                {summary && (
+                                    <div className="mt-4 p-4 bg-black/20 rounded-lg text-slate-300 text-sm">
+                                        <p>{summary}</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                         <div className="bg-black/30 p-8 rounded-2xl shadow-xl backdrop-blur-xl border border-white/10 text-center flex flex-col items-center justify-center">
+                            <TrophyIcon className="w-12 h-12 text-pink-300"/>
+                            <h2 className="text-2xl font-bold text-pink-300 my-4">My Achievements</h2>
+                            <p className="text-slate-400 mb-6">Track your progress and celebrate your milestones.</p>
+                            <button onClick={() => navigate('achievements')} className="px-6 py-3 bg-gradient-to-r from-pink-600 to-rose-500 text-white font-bold rounded-lg shadow-md hover:from-pink-500 hover:to-rose-400 transition">View All Badges</button>
+                        </div>
+                   </div>
+                </div>
+            </PageWrapper>
+        );
+      };
+      const AchievementsPage = ({ navigate, achievements }) => {
+        const allAchievements = [
+            { id: "First Step", name: "First Step", desc: "Log your first mood." },
+            { id: "Mindful Week", name: "Mindful Week", desc: "Log your mood 5 times." },
+            { id: "Self Explorer", name: "Self Explorer", desc: "Complete the Q&A." }
+        ];
+        return (
+             <PageWrapper gradientClass="from-lime-900 via-emerald-900 to-slate-900">
+                 <BackButton navigate={navigate} />
+                 <div className="max-w-4xl mx-auto text-white">
+                     <h1 className="text-4xl font-bold mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-lime-300 to-emerald-300">Achievements</h1>
+                     <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+                         {allAchievements.map(ach => {
+                             const isUnlocked = achievements.includes(ach.id);
+                             return (
+                                 <div key={ach.id} className={`bg-black/30 p-6 rounded-2xl text-center border-2 transition-all duration-300 ${isUnlocked ? 'border-lime-400 shadow-lg shadow-lime-500/20' : 'border-slate-700 bg-black/50'}`}>
+                                     <div className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 transition-all duration-300 ${isUnlocked ? 'bg-lime-500/20' : 'bg-slate-700'}`}>
+                                         <div className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center transition-all duration-300 ${isUnlocked ? 'bg-lime-500/30' : 'bg-slate-600'}`}>
+                                             <TrophyIcon className={`w-8 h-8 ${isUnlocked ? 'text-lime-300' : 'text-slate-400'}`} />
+                                         </div>
+                                     </div>
+                                     <h3 className={`font-bold mt-2 ${isUnlocked ? 'text-white' : 'text-slate-400'}`}>{ach.name}</h3>
+                                     <p className={`text-xs ${isUnlocked ? 'text-slate-300' : 'text-slate-500'}`}>{ach.desc}</p>
+                                 </div>
+                             );
+                         })}
+                     </div>
+                 </div>
+             </PageWrapper>
+        )
+      };
+
+      const App = () => {
+        const [route, setRoute] = useState(window.location.hash.substring(1) || "home");
+        const [moods, setMoods] = useState([]);
+        const [scenarioAnswers, setScenarioAnswers] = useState({});
+        const [achievements, setAchievements] = useState([]);
+        
+        useEffect(() => {
+          const change = () => setRoute(window.location.hash.substring(1) || "home");
+          window.addEventListener("hashchange", change);
+          return () => window.removeEventListener("hashchange", change);
+        }, []);
+
+        const navigate = (r) => { window.location.hash = r; setRoute(r); };
+        
+        useEffect(() => {
+            const checkAchievements = () => {
+                let newAchievements = [...achievements];
+                if (moods.length >= 1 && !achievements.includes("First Step")) newAchievements.push("First Step");
+                if (moods.length >= 5 && !achievements.includes("Mindful Week")) newAchievements.push("Mindful Week");
+                if (Object.keys(scenarioAnswers).length === 3 && !achievements.includes("Self Explorer")) newAchievements.push("Self Explorer");
+                if(newAchievements.length > achievements.length) {
+                  setAchievements(newAchievements);
+                }
+            };
+            checkAchievements();
+        }, [moods, scenarioAnswers, achievements]);
+
+        switch (route) {
+          case "chat": return <ChatPage navigate={navigate} />;
+          case "mood": return <MoodPage navigate={navigate} moods={moods} setMoods={setMoods} />;
+          case "scenarios": return <ScenariosPage navigate={navigate} scenarioAnswers={scenarioAnswers} setScenarioAnswers={setScenarioAnswers} />;
+          case "coping": return <CopingPage navigate={navigate} />;
+          case "alerts": return <AlertsPage navigate={navigate} />;
+          case "support": return <SupportPage navigate={navigate} />;
+          case "profile": return <ProfilePage navigate={navigate} moods={moods} scenarioAnswers={scenarioAnswers}/>;
+          case "achievements": return <AchievementsPage navigate={navigate} achievements={achievements}/>;
+          default: return <HomePage navigate={navigate} />;
+        }
+      };
+      
+      ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+  </body>
+</html>
